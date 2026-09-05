@@ -1,6 +1,7 @@
 """End-user (public) verification endpoints. Auth via session token."""
 from __future__ import annotations
 
+import logging
 from datetime import datetime
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Request, UploadFile
 from sqlalchemy.orm import Session
@@ -9,12 +10,20 @@ from .. import models
 from ..audit import service as audit_service
 from ..database import SessionLocal, get_db
 from ..security import sha256_hex
-from ..storage.files import store_bytes, ALLOWED_MIME, MAX_BYTES
+from ..storage.files import (
+    ALLOWED_MIME,
+    MAX_BYTES,
+    AntivirusUnavailableError,
+    InvalidImageError,
+    MalwareDetectedError,
+    store_bytes,
+)
 from ..processing.providers import make_liveness_challenge
 from ..processing.pipeline import process_session
 from ..webhooks.service import deliver_event
 
 router = APIRouter(prefix="/api/public/verify", tags=["public"])
+log = logging.getLogger("verifyflow.public_uploads")
 
 
 def _get_session(db: Session, token: str, *, require_active: bool = True) -> models.VerificationSession:
@@ -107,10 +116,24 @@ async def _read_upload(file: UploadFile) -> tuple[bytes, str]:
     return content, mime
 
 
+def _store_upload(content: bytes, mime: str, session_id: str, kind: str) -> dict:
+    """Translate upload-security failures into safe API responses."""
+    try:
+        return store_bytes(content, mime, session_id, kind)
+    except MalwareDetectedError as exc:
+        log.warning("Blocked infected upload for session %s (%s)", session_id, exc.signature)
+        raise HTTPException(422, "File failed antivirus scan") from exc
+    except AntivirusUnavailableError as exc:
+        log.error("Antivirus scan unavailable for upload: %s", exc)
+        raise HTTPException(503, "Antivirus scanner unavailable") from exc
+    except InvalidImageError as exc:
+        raise HTTPException(415, str(exc)) from exc
+
+
 async def _save_document(token: str, side: str, file: UploadFile, db: Session) -> dict:
     s = _get_session(db, token)
     content, mime = await _read_upload(file)
-    stored = store_bytes(content, mime, s.id, f"doc_{side}")
+    stored = _store_upload(content, mime, s.id, f"doc_{side}")
     # replace any existing for that side
     db.query(models.VerificationDocument).filter_by(session_id=s.id, side=side).delete()
     doc = models.VerificationDocument(
@@ -138,7 +161,7 @@ async def doc_back(token: str, file: UploadFile = File(...), db: Session = Depen
 async def selfie(token: str, file: UploadFile = File(...), db: Session = Depends(get_db)):
     s = _get_session(db, token)
     content, mime = await _read_upload(file)
-    stored = store_bytes(content, mime, s.id, "selfie")
+    stored = _store_upload(content, mime, s.id, "selfie")
     db.query(models.VerificationSelfie).filter_by(session_id=s.id).delete()
     sel = models.VerificationSelfie(
         session_id=s.id, file_url=stored["rel"], file_sha256=stored["sha256"],
@@ -174,7 +197,7 @@ async def liveness_submit(token: str, db: Session = Depends(get_db),
     urls: list[str] = []
     for i, f in enumerate(frames[:8]):
         content, mime = await _read_upload(f)
-        stored = store_bytes(content, mime, s.id, f"liveness_{i}")
+        stored = _store_upload(content, mime, s.id, f"liveness_{i}")
         urls.append(stored["rel"])
     row.image_sequence_urls = urls
     db.commit()

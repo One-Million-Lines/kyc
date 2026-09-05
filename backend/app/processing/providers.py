@@ -34,7 +34,7 @@ def _openai_client():
     return OpenAI(api_key=settings.OPENAI_API_KEY)
 
 
-def _ask_vision_json(prompt: str, image_paths: list[str], model: str = "gpt-4o-mini") -> dict:
+def _ask_vision_json(prompt: str, image_paths: list[str], model: str = "gpt-6-luna") -> dict:
     client = _openai_client()
     content: list[dict[str, Any]] = [{"type": "text", "text": prompt}]
     for p in image_paths:
@@ -281,7 +281,7 @@ def ai_summary(checks: dict, risk: dict, decision: str) -> dict:
             'a single key "summary".'
         )
         resp = client.chat.completions.create(
-            model="gpt-4o-mini",
+            model="gpt-6-luna",
             messages=[
                 {"role": "system", "content": "You output strict JSON only."},
                 {"role": "user", "content": prompt + "\n\n" + json.dumps({"checks": checks, "risk": risk, "decision": decision})},

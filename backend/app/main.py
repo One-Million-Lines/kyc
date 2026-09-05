@@ -7,6 +7,7 @@ from fastapi.responses import FileResponse, JSONResponse
 
 from .config import settings
 from .database import Base, engine
+from .observability import initialize_observability, instrument_app
 from . import models  # noqa: F401  (register models)
 from .auth.routes import router as auth_router
 from .verification.routes import router as verif_router
@@ -22,7 +23,9 @@ logging.basicConfig(level=logging.INFO,
 Path(settings.UPLOAD_DIR).mkdir(parents=True, exist_ok=True)
 Base.metadata.create_all(bind=engine)
 
+initialize_observability()
 app = FastAPI(title="VerifyFlow API", version="0.1.0")
+instrument_app(app)
 
 app.add_middleware(
     CORSMiddleware,

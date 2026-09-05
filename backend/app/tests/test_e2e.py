@@ -60,6 +60,12 @@ def test_register_login_create_and_process(client):
 
     # consent + uploads
     assert client.post(f"/api/public/verify/{tok}/consent").status_code == 200
+    invalid_upload = client.post(
+        f"/api/public/verify/{tok}/document-front",
+        files={"file": ("fake.jpg", b"not-an-image", "image/jpeg")},
+    )
+    assert invalid_upload.status_code == 415
+
     img = _img_bytes()
     files = {"file": ("doc.jpg", img, "image/jpeg")}
     assert client.post(f"/api/public/verify/{tok}/document-front", files=files).status_code == 200
@@ -83,6 +89,42 @@ def test_register_login_create_and_process(client):
 
 def test_invalid_token(client):
     assert client.get("/api/public/verify/notarealtoken").status_code == 404
+
+
+def test_upload_reencoding_removes_exif_and_rejects_mime_spoof(client):
+    from app.storage.files import InvalidImageError, sanitize_image
+
+    exif = Image.Exif()
+    exif[0x010F] = "Private Camera"
+    source = io.BytesIO()
+    Image.new("RGB", (320, 200), "white").save(source, format="JPEG", exif=exif)
+
+    sanitized = sanitize_image(source.getvalue(), "image/jpeg")
+    with Image.open(io.BytesIO(sanitized)) as image:
+        assert dict(image.getexif()) == {}
+
+    with pytest.raises(InvalidImageError):
+        sanitize_image(source.getvalue(), "image/png")
+
+
+def test_clamav_blocks_infected_upload(client, monkeypatch):
+    from app.storage import files
+
+    class InfectedScanner:
+        """Minimal scanner response used to exercise the security boundary."""
+
+        def scan_stream(self, _stream):
+            return {"stream": ("FOUND", "Eicar-Test-Signature")}
+
+    monkeypatch.setattr(files.settings, "CLAMAV_ENABLED", True)
+    monkeypatch.setattr(
+        files.clamd,
+        "ClamdNetworkSocket",
+        lambda **_kwargs: InfectedScanner(),
+    )
+
+    with pytest.raises(files.MalwareDetectedError):
+        files.scan_with_clamav(b"test upload")
 
 
 def test_api_key_external_flow(client):

@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from .. import models
 from ..audit import service as audit_service
 from ..config import settings
+from ..observability import capture_exception
 from . import providers
 from .decision_engine import calculate_risk, decide_final_status
 
@@ -145,6 +146,7 @@ def process_session(db: Session, session_id: str) -> None:
         _deliver_webhooks(db, session, event_map.get(decision, "verification.submitted"))
     except Exception as e:
         log.exception("Processing failed for session %s", session_id)
+        capture_exception(e)
         session.status = "manual_review"
         session.processed_at = datetime.utcnow()
         db.add(models.VerificationResult(

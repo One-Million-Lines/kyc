@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { AuthProvider, useAuth } from './hooks/useAuth'
 import AdminLayout from './components/AdminLayout'
@@ -12,7 +13,7 @@ import ApiKeysPage from './pages/ApiKeysPage'
 import WebhooksPage from './pages/WebhooksPage'
 import PublicVerifyPage from './pages/public/PublicVerifyPage'
 
-function Private({ children }: { children: JSX.Element }) {
+function Private({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth()
   if (loading) return <div className="p-8 text-slate-500">Loading…</div>
   if (!user) return <Navigate to="/login" replace />

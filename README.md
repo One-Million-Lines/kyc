@@ -73,8 +73,18 @@ See `backend/.env.example`. Key vars:
 | `JWT_SECRET` | Token signing secret. Override in production. |
 | `FRONTEND_URL` | Base URL used to build public verification links. |
 | `UPLOAD_DIR` | Where uploaded images are stored. |
+| `CLAMAV_*` | Optional ClamAV daemon connection. Scanning is disabled by default. |
+| `SENTRY_*` | Optional Sentry DSN, environment, release and trace sampling. |
+| `OTEL_*` | Optional OpenTelemetry service name and OTLP HTTP trace exporter. |
 | `OPENAI_API_KEY` | Enables real vision providers. Empty = mock providers. |
 | `SMTP_*` | SMTP credentials for verification emails. If empty, emails are logged. |
+
+For ClamAV, run a `clamd` daemon separately and set `CLAMAV_ENABLED=true`.
+Uploads are sent to ClamAV before being stored; if ClamAV is enabled but
+unavailable, the API returns `503` rather than accepting an unscanned file.
+For tracing, set an OpenTelemetry OTLP HTTP endpoint. Sentry and OpenTelemetry
+can be enabled independently and are both disabled for local development by
+default.
 
 ## End-user flow
 
@@ -159,8 +169,9 @@ Azure Document Intelligence, etc.
   hash is stored.
 - Passwords hashed with bcrypt; sessions use JWT (HS256).
 - API keys hashed with SHA-256, only the prefix is shown after creation.
-- File uploads: server-side MIME and size checks (10MB max),
-  server-generated filenames, served via short-lived signed URLs.
+- File uploads: server-side MIME and size checks (10MB max), verified image
+  decoding, optional ClamAV scanning, EXIF/metadata removal by re-encoding,
+  server-generated filenames and short-lived signed URLs.
 - Every admin endpoint scopes queries by `organization_id`.
 - Webhook payloads are HMAC-signed with a per-webhook secret.
 
@@ -171,7 +182,7 @@ Azure Document Intelligence, etc.
 - [ ] Run real Postgres + Alembic migrations.
 - [ ] Add rate limiting (e.g. SlowAPI) for login + public token endpoints.
 - [ ] Retention job to purge raw images after N days.
-- [ ] Antivirus scan on upload (e.g. ClamAV) and EXIF stripping.
+- [x] Antivirus scan on upload (ClamAV) and EXIF stripping.
 - [ ] Webhook retry worker with exponential backoff.
 - [ ] Password reset, email verification, SSO.
-- [ ] Sentry/OpenTelemetry instrumentation.
+- [x] Sentry/OpenTelemetry instrumentation.
