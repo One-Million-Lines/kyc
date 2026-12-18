@@ -14,7 +14,7 @@ fi
 
 # Frontend
 if [ ! -d "$ROOT/frontend/node_modules" ]; then
-  ( cd "$ROOT/frontend" && npm install )
+  ( cd "$ROOT/frontend" && npm ci --include=dev )
 fi
 
 cleanup() { kill 0; }

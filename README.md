@@ -59,7 +59,7 @@ uvicorn app.main:app --reload --port 8080
 
 # Frontend (in another terminal)
 cd frontend
-npm install
+npm ci --include=dev
 npm run dev
 ```
 
